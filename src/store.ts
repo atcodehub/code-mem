@@ -133,6 +133,56 @@ export async function deleteMemories(db: D1Database, ids: number[]): Promise<num
   return results.length;
 }
 
+// ---------- Dashboard queries ----------
+
+export async function listProjects(db: D1Database) {
+  return (
+    await db
+      .prepare(
+        "SELECT project, COUNT(*) AS count, MAX(created_at) AS last_at FROM memories GROUP BY project ORDER BY last_at DESC"
+      )
+      .all<{ project: string; count: number; last_at: string }>()
+  ).results;
+}
+
+export async function listMemories(
+  db: D1Database,
+  f: { project?: string; kind?: string; q?: string; limit?: number; offset?: number }
+): Promise<MemoryRow[]> {
+  const limit = Math.min(Math.max(f.limit ?? 50, 1), 200);
+  const offset = Math.max(f.offset ?? 0, 0);
+  const where: string[] = [];
+  const vals: unknown[] = [];
+  let from = "memories m";
+  if (f.q && toFtsQuery(f.q)) {
+    from = "memories_fts f JOIN memories m ON m.id = f.rowid";
+    where.push("memories_fts MATCH ?");
+    vals.push(toFtsQuery(f.q));
+  }
+  if (f.project) (where.push("m.project = ?"), vals.push(f.project));
+  if (f.kind) (where.push("m.kind = ?"), vals.push(f.kind));
+  const sql = `SELECT m.* FROM ${from} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY m.id DESC LIMIT ? OFFSET ?`;
+  return (await db.prepare(sql).bind(...vals, limit, offset).all<MemoryRow>()).results;
+}
+
+export async function stats(db: D1Database) {
+  const total = await db
+    .prepare(
+      `SELECT COUNT(*) AS memories, COUNT(DISTINCT project) AS projects, COUNT(DISTINCT session_id) AS sessions,
+              COALESCE(SUM(LENGTH(title) + LENGTH(content)), 0) AS chars FROM memories`
+    )
+    .first<{ memories: number; projects: number; sessions: number; chars: number }>();
+  const byKind = (
+    await db.prepare("SELECT kind, COUNT(*) AS count FROM memories GROUP BY kind ORDER BY count DESC").all<{
+      kind: string;
+      count: number;
+    }>()
+  ).results;
+  const t = total ?? { memories: 0, projects: 0, sessions: 0, chars: 0 };
+  // ~4 characters per token is a rough rule of thumb for English text
+  return { ...t, approx_tokens: Math.round(t.chars / 4), by_kind: byKind };
+}
+
 export function formatIndex(rows: MemoryRow[]): string {
   return rows
     .map((r) => `#${r.id} ${r.project} [${r.kind}${r.status ? "/" + r.status : ""}] ${r.title} (${day(r.created_at)})`)

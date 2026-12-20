@@ -12,7 +12,7 @@ Claude doesn't have to reread an old chat. When a session starts, it gets a comp
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/atcodehub/code-mem)
 
-Cloudflare copies this repo to your GitHub, creates the D1 database, runs the migrations and deploys the Worker. On the setup page you'll be asked for one value:
+Cloudflare copies this repo to your GitHub, creates the D1 database and a KV namespace (for OAuth), runs the migrations and deploys the Worker. On the setup page you'll be asked for one value:
 
 - `MEMORY_TOKEN`: any long random string. This is your password, so keep it safe and never paste it into a chat.
 
@@ -48,9 +48,11 @@ Installing the plugin sets up both the MCP connection and the hooks:
 
 The project name is taken from the git remote (or the folder name). To override it, set `CODE_MEM_PROJECT`.
 
-## 3. Claude on the web
+## 3. Claude on the web and desktop (OAuth)
 
-Claude on the web has no hooks of its own, so code-mem sends instructions when the MCP server connects, telling Claude to load context and save after each meaningful step. This works most of the time, but it isn't guaranteed. To make it more reliable, add this to your repo's `CLAUDE.md`:
+In Claude, add a custom connector with the URL `https://code-mem.<you>.workers.dev/mcp`. Claude opens your server's approval page. Enter your `MEMORY_TOKEN` there and click **Allow**. Your token never goes to Claude: the connector gets its own OAuth token. To disconnect it, use **Connected apps** in the dashboard.
+
+Clients without hooks get instructions from the server when they connect, telling them to load context and save after each meaningful step. This works most of the time, but it isn't guaranteed. To make it more reliable, add this to your repo's `CLAUDE.md`:
 
 ```md
 ## Memory (code-mem)
@@ -58,7 +60,21 @@ Claude on the web has no hooks of its own, so code-mem sends instructions when t
 - After each meaningful step, call `save_memory` with a 2-5 line summary: what changed, which files, what is left.
 ```
 
-Claude web connectors need an OAuth login, and that's on the roadmap below.
+## 4. Dashboard
+
+Open `https://code-mem.<you>.workers.dev` and sign in with your `MEMORY_TOKEN`. From there you can browse memories by project, search them, edit or delete wrong ones, and see how much is stored.
+
+## How sign-in works
+
+There is a single owner and a single secret, `MEMORY_TOKEN`:
+
+| Who | How |
+|---|---|
+| Claude Code hooks + CLI MCP | `Authorization: Bearer <MEMORY_TOKEN>` |
+| Claude web / desktop connector | OAuth 2.1 (dynamic client registration + PKCE); you approve with `MEMORY_TOKEN` |
+| Dashboard | signs in with `MEMORY_TOKEN`; uses a signed, HttpOnly, SameSite=Strict cookie for 7 days |
+
+Changing `MEMORY_TOKEN` (`npx wrangler secret put MEMORY_TOKEN`) signs out the dashboard and stops the hooks until you update them. It does **not** disconnect OAuth apps; revoke those under Connected apps. Use a long random value, because it's also your password.
 
 ## MCP tools
 
@@ -85,8 +101,8 @@ npm run dev        # http://localhost:8787/mcp
 - [x] Remote MCP server on Workers + D1, with full-text search
 - [x] Claude Code plugin: SessionStart, Stop and SessionEnd hooks
 - [x] One-click Deploy to Cloudflare
-- [ ] OAuth login (for Claude web connectors)
-- [ ] Web dashboard: view, search, edit and delete memories, plus usage stats
+- [x] OAuth login (for Claude web and desktop connectors)
+- [x] Web dashboard: view, search, edit and delete memories, plus usage stats
 - [ ] Later: team mode, plans
 
 ## License

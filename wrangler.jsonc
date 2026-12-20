@@ -3,7 +3,15 @@
   "name": "code-mem",
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: needed so OAuth can safely fetch Client ID Metadata Documents
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "kv_namespaces": [
+    {
+      // OAuth clients, grants and tokens (stored hashed). Created automatically by the Deploy button.
+      "binding": "OAUTH_KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "MCP_OBJECT", "class_name": "MemoryMCP" }]
   },
