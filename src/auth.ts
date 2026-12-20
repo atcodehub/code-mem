@@ -6,6 +6,7 @@
 import { AuthorizationError, CimdFetchError, type ConsentDescription } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "./env";
 import { page, esc, BULB_SVG } from "./html";
+import { lucide } from "./icons";
 
 const enc = new TextEncoder();
 const SESSION_COOKIE = "cm_session";
@@ -101,8 +102,8 @@ export function loginPage(error = ""): Response {
 
 // ---------- OAuth approval page (/authorize) ----------
 
-const TICK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F7A3A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><path d="m5 12 5 5L20 7"></path></svg>`;
-const CROSS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8F1D1D" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><path d="M6 6l12 12M18 6 6 18"></path></svg>`;
+const TICK = lucide("check", { stroke: "#1F7A3A", width: 2.4, style: "flex:0 0 auto;margin-top:1px" });
+const CROSS = lucide("x", { stroke: "#8F1D1D", width: 2.4, style: "flex:0 0 auto;margin-top:1px" });
 
 function messagePage(title: string, text: string, status: number): Response {
   return page(`${title} · code-mem`, `<div class="auth-center"><div class="consent">
@@ -118,7 +119,7 @@ function consentHtml(d: ConsentDescription, handle: string, signedIn: boolean): 
   return `<div class="auth-center"><form class="consent" method="post" action="/authorize">
     <div style="display:flex;align-items:center;gap:12px">
       ${LOGO("var(--dark)", "#C6F36B", 48)}
-      <svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="#9AA19C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 7h24M20 2l6 5-6 5"></path></svg>
+      ${lucide("arrow-right", { size: 22, stroke: "#9AA19C" })}
       <span style="width:48px;height:48px;border-radius:14px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px" aria-hidden="true">${esc((d.clientName || "?").slice(0, 1).toUpperCase())}</span>
     </div>
     <div>

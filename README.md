@@ -119,3 +119,5 @@ npm run dev        # http://localhost:8787/mcp
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+Icons: [Lucide](https://lucide.dev) (ISC License), bundled in `public/dash/icons.js` and `src/icons.ts`.

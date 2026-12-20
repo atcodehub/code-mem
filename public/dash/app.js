@@ -35,19 +35,18 @@
   const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
 
   const SVG_NS = "http://www.w3.org/2000/svg";
-  function icon(paths, { size = 18, stroke = "currentColor", width = 2 } = {}) {
+  // Lucide icons, bundled in /dash/icons.js as [tag, attrs] nodes.
+  function icon(name, { size = 18, stroke = "currentColor", width = 2 } = {}) {
     const s = document.createElementNS(SVG_NS, "svg");
-    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
-    for (const d of paths) {
-      if (d.startsWith("c:")) { const [cx, cy, r] = d.slice(2).split(","); const c = document.createElementNS(SVG_NS, "circle"); c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", r); s.append(c); }
-      else { const p = document.createElementNS(SVG_NS, "path"); p.setAttribute("d", d); s.append(p); }
+    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "lucide lucide-" + name })) s.setAttribute(k, v);
+    for (const [tag, attrs] of (window.LUCIDE && window.LUCIDE[name]) || []) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      s.append(el);
     }
     return s;
   }
-  const BULB = ["M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.5 4.6V17h7v-3.4C16.8 12.6 18 11.2 18 9a6 6 0 0 0-6-6z", "M9.5 21h5"];
-  const SLIDERS = ["M4 7h10M18 7h2M4 17h4M12 17h8", "c:16,7,2", "c:10,17,2"];
-  const SEARCH = ["c:11,11,7", "m20 20-3.5-3.5"];
-  const CHECK = ["m5 12 5 5L20 7"];
+  const ic = (name, size = 16) => icon(name, { size });
 
   // Dates from D1 are "YYYY-MM-DD HH:MM:SS" in UTC.
   const toDate = (s) => new Date(String(s).replace(" ", "T") + "Z");
@@ -92,15 +91,15 @@
   const statusChip = (s) => s ? h("span", { class: "chip " + ({ done: "ok", in_progress: "warn", blocked: "bad" }[s] || "") }, status(s)) : null;
 
   const KIND = {
-    summary: ["S", "#E8F7CF", "#2E5A0C"], decision: ["D", "#DDF3EE", "#0F5446"], todo: ["T", "#FFF0D6", "#7A4A06"],
-    bug: ["B", "#FDE2E2", "#8F1D1D"], task: ["K", "#E6ECFB", "#23397A"], note: ["N", "#EEE8FB", "#4A2A8A"], log: ["L", "#ECEEEA", "#3F4642"],
+    summary: ["sparkles", "#E8F7CF", "#2E5A0C"], decision: ["scale", "#DDF3EE", "#0F5446"], todo: ["list-todo", "#FFF0D6", "#7A4A06"],
+    bug: ["bug", "#FDE2E2", "#8F1D1D"], task: ["square-check", "#E6ECFB", "#23397A"], note: ["sticky-note", "#EEE8FB", "#4A2A8A"], log: ["message-square-text", "#ECEEEA", "#3F4642"],
   };
-  const kindBadge = (k) => { const [l, bg, fg] = KIND[k] || KIND.note; return h("span", { class: "kind", style: `background:${bg};color:${fg}`, "aria-label": k }, l); };
-  const kindChip = (k) => { const [, bg, fg] = KIND[k] || KIND.note; return h("span", { class: "chip", style: `background:${bg};color:${fg}` }, k); };
+  const kindBadge = (k) => { const [name, bg, fg] = KIND[k] || KIND.note; return h("span", { class: "kind", style: `background:${bg};color:${fg}`, title: k, role: "img", "aria-label": k }, icon(name, { size: 18 })); };
+  const kindChip = (k) => { const [name, bg, fg] = KIND[k] || KIND.note; return h("span", { class: "chip", style: `background:${bg};color:${fg}` }, icon(name, { size: 13, width: 2.4 }), k); };
   const PROJECT_COLORS = ["#111613", "#3D8B5A", "#9BC97B", "#C6F36B", "#7A8C80", "#D7EDB4"];
 
   function toast(msg) {
-    const t = h("div", { class: "toast", role: "status" }, msg);
+    const t = h("div", { class: "toast", role: "status" }, icon("circle-check", { size: 16, stroke: "#C6F36B" }), msg);
     document.body.append(t);
     setTimeout(() => t.remove(), 1800);
   }
@@ -108,19 +107,19 @@
     try { await navigator.clipboard.writeText(text); toast(what); }
     catch { toast("Couldn't copy. Select the text and copy it yourself."); }
   }
-  const codeBlock = (text) => h("div", { class: "code-wrap" }, h("pre", { class: "code" }, text), h("button", { type: "button", class: "btn sm", onclick: () => copy(text) }, "Copy"));
+  const codeBlock = (text) => h("div", { class: "code-wrap" }, h("pre", { class: "code" }, text), h("button", { type: "button", class: "btn sm", onclick: () => copy(text) }, ic("copy", 14), "Copy"));
 
   // ---------- layout ----------
   const app = document.getElementById("app");
   const ORIGIN = location.origin;
 
   function header(active) {
-    const tab = (id, label) => h("a", { href: "#/" + (id === "overview" ? "" : id), "aria-current": active === id ? "page" : false }, label);
+    const tab = (id, label, name) => h("a", { href: "#/" + (id === "overview" ? "" : id), "aria-current": active === id ? "page" : false }, ic(name), label);
     return h("header", { class: "top" },
       h("div", { class: "top-left" },
-        h("a", { class: "brand", href: "#/" }, h("span", { class: "logo" }, icon(BULB, { size: 17, stroke: "#C6F36B", width: 2.4 })), "code-mem"),
-        h("nav", { class: "tabs", "aria-label": "Main" }, tab("overview", "Overview"), tab("memories", "Memories"), tab("sessions", "Sessions"), tab("apps", "Apps"))),
-      h("a", { class: "icon-btn", href: "#/settings", "aria-label": "Settings", "aria-current": active === "settings" ? "page" : false }, icon(SLIDERS)));
+        h("a", { class: "brand", href: "#/" }, h("span", { class: "logo" }, icon("lightbulb", { size: 18, stroke: "#C6F36B", width: 2.2 })), "code-mem"),
+        h("nav", { class: "tabs", "aria-label": "Main" }, tab("overview", "Overview", "layout-dashboard"), tab("memories", "Memories", "library"), tab("sessions", "Sessions", "history"), tab("apps", "Apps", "plug"))),
+      h("a", { class: "icon-btn", href: "#/settings", "aria-label": "Settings", "aria-current": active === "settings" ? "page" : false }, icon("settings")));
   }
   const currentPage = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0] || "overview";
   function render(active, ...content) {
@@ -154,21 +153,21 @@
     const done = nextIdx >= 0 ? bs.filter((_, i) => i !== nextIdx) : (next ? bs.slice(0, -1) : bs);
     const fl = files(top);
 
-    const heroTop = (label) => h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px" },
-      h("span", { class: "chip lime" }, label), h("span", { class: "muted" }, top.project + " · " + ago(top.created_at)));
+    const heroTop = (label, name) => h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px" },
+      h("span", { class: "chip lime" }, icon(name, { size: 13, width: 2.4 }), label), h("span", { class: "muted" }, top.project + " · " + ago(top.created_at)));
     const openBtn = top.session_id
-      ? h("a", { class: "btn light", href: "#/sessions/" + encodeURIComponent(top.session_id) }, "Open session")
-      : h("a", { class: "btn light", href: "#/memories/" + top.id }, "Open memory");
+      ? h("a", { class: "btn light", href: "#/sessions/" + encodeURIComponent(top.session_id) }, "Open session", ic("arrow-right"))
+      : h("a", { class: "btn light", href: "#/memories/" + top.id }, "Open memory", ic("arrow-right"));
     const hero = live
       ? h("section", { class: "hero card dark" },
-          heroTop("Session in progress"),
+          heroTop("Session in progress", "terminal"),
           h("h1", { class: "clamp-3", title: top.title }, stripMd(top.title)),
           h("div", { style: "display:flex;flex-wrap:wrap;gap:14px" },
             h("div", { class: "box" }, h("div", { class: "label muted" }, "Latest result"), h("div", { class: "clamp-4", style: "color:#E4E8E5" }, resultOf(top) || "No reply text saved.")),
             h("div", { class: "box" }, h("div", { class: "label", style: "color:var(--lime)" }, "Summary"), h("div", { style: "color:#E4E8E5" }, "Saved when this session ends. Every reply until then is logged in Sessions."))),
           h("div", { class: "between" }, h("span", { class: "mono small muted" }, fl.length ? fl.length + (fl.length === 1 ? " file" : " files") + " changed" : ""), openBtn))
       : h("section", { class: "hero card dark" },
-      heroTop("Pick up where you left off"),
+      heroTop("Pick up where you left off", "sparkles"),
       h("h1", { class: "clamp-3" }, stripMd(top.title.replace(/^Session:\s*/, ""))),
       bs.length
         ? h("div", { style: "display:flex;flex-wrap:wrap;gap:14px" },
@@ -210,7 +209,7 @@
     const total = projects.reduce((a, p) => a + p.count, 0) || 1;
     const top5 = projects.slice(0, 5);
     const projCard = h("section", { class: "card" },
-      h("h2", { style: "margin-bottom:14px" }, "Projects"),
+      h("h2", { class: "title-ic", style: "margin-bottom:14px" }, ic("folder", 18), "Projects"),
       h("div", { class: "bar", role: "img", "aria-label": "Share of memories by project" },
         ...top5.map((p, i) => h("div", { style: `width:${(p.count / total) * 100}%;background:${PROJECT_COLORS[i]}` }))),
       ...top5.map((p, i) => h("a", { href: "#/memories?project=" + encodeURIComponent(p.project), class: "between", style: "padding-top:12px;color:inherit;text-decoration:none" },
@@ -222,8 +221,8 @@
     render("overview",
       h("div", { class: "row stretch" }, hero, stats),
       h("div", { class: "row" },
-        h("section", { class: "card grow-2" }, h("div", { class: "between", style: "margin-bottom:6px" }, h("h2", { style: "font-size:18px" }, "Timeline"), pills), tl,
-          h("a", { href: "#/memories", class: "small strong", style: "display:inline-block;margin-top:10px" }, "See all memories")),
+        h("section", { class: "card grow-2" }, h("div", { class: "between", style: "margin-bottom:6px" }, h("h2", { class: "title-ic", style: "font-size:18px" }, ic("history", 18), "Timeline"), pills), tl,
+          h("a", { href: "#/memories", class: "small strong", style: "display:inline-block;margin-top:10px" }, "See all memories", ic("arrow-right", 14))),
         h("div", { class: "col grow-1" }, projCard, appsCard)));
   }
 
@@ -231,14 +230,14 @@
     const lastLog = (await api("/api/list?kind=log&limit=1"))[0];
     const live = lastLog && Date.now() - toDate(lastLog.created_at).getTime() < 7 * 86400e3;
     return h("section", { class: "card" },
-      h("h2", { style: "margin-bottom:8px" }, "Connected apps"),
+      h("h2", { class: "title-ic", style: "margin-bottom:8px" }, ic("plug", 18), "Connected apps"),
       h("div", { class: "list-row" },
         h("div", {}, h("div", { class: "strong" }, "Claude Code"), h("div", { class: "small muted" }, lastLog ? "Plugin · last save " + ago(lastLog.created_at) : "Plugin not seen yet")),
         h("span", { class: "chip " + (live ? "ok" : "") }, live ? "Live" : "Idle")),
       ...grants.slice(0, 3).map((g) => h("div", { class: "list-row" },
         h("div", {}, h("div", { class: "strong" }, g.client), h("div", { class: "small muted" }, "OAuth · since " + new Date(g.created_at * 1000).toLocaleDateString([], { day: "numeric", month: "short" }))),
-        h("a", { class: "btn sm", href: "#/apps" }, "Manage"))),
-      grants.length ? null : h("div", { class: "list-row" }, h("span", { class: "small muted" }, "Claude web or desktop not connected"), h("a", { class: "btn sm", href: "#/apps" }, "Connect")));
+        h("a", { class: "btn sm", href: "#/apps" }, "Manage", ic("arrow-right", 14)))),
+      grants.length ? null : h("div", { class: "list-row" }, h("span", { class: "small muted" }, "Claude web or desktop not connected"), h("a", { class: "btn sm", href: "#/apps" }, ic("plug", 14), "Connect")));
   }
 
   // ---------- Welcome (no memories yet) ----------
@@ -246,7 +245,7 @@
     const webDone = grants.length > 0;
     const doneCount = 1 + (webDone ? 1 : 0);
     const step = (n, title, sub, state, action) => h("div", { class: "step" + (state === "current" ? " current" : "") },
-      h("span", { class: "num " + (state === "done" ? "done" : state === "current" ? "on" : "") }, state === "done" ? icon(CHECK, { size: 16, stroke: "#C6F36B", width: 3 }) : String(n)),
+      h("span", { class: "num " + (state === "done" ? "done" : state === "current" ? "on" : "") }, state === "done" ? icon("check", { size: 16, stroke: "#C6F36B", width: 3 }) : String(n)),
       h("div", { style: "flex:1;display:flex;flex-direction:column;gap:8px" },
         h("div", {}, h("div", { class: "strong", style: state === "done" ? "color:var(--muted);text-decoration:line-through" : "" }, title), h("div", { class: "small muted" }, sub)),
         action || null));
@@ -261,7 +260,7 @@
           h("div", { class: "between", style: "margin-bottom:8px" }, h("h2", { style: "font-size:18px;font-weight:800" }, "Setup"), h("span", { class: "mono small muted" }, doneCount + " of 3 done")),
           h("div", { class: "progress", style: "margin-bottom:8px" }, h("div", { style: `width:${(doneCount / 3) * 100}%` })),
           step(1, "Deploy your server", "Done: you're looking at it", "done"),
-          step(2, "Install the Claude Code plugin", "Two commands. Saves every session automatically.", "current", h("a", { class: "btn dark sm", href: "#/apps", style: "align-self:flex-start" }, "Show me how")),
+          step(2, "Install the Claude Code plugin", "Two commands. Saves every session automatically.", "current", h("a", { class: "btn dark sm", href: "#/apps", style: "align-self:flex-start" }, "Show me how", ic("arrow-right", 14))),
           step(3, "Connect Claude web or desktop · optional", "Same memory, everywhere you use Claude", webDone ? "done" : "todo"))),
       h("h2", { style: "font-size:18px;font-weight:800;margin-top:6px" }, "What gets saved"),
       h("div", { class: "tiles" },
@@ -303,7 +302,7 @@
           h("span", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:baseline" }, h("span", { class: "strong", style: "font-size:15px" }, m.title), h("span", { class: "small muted" }, m.project + " · " + ago(m.created_at))),
           h("span", { style: "color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, stripMd(m.content.split("\n")[0]))),
         h("span", { class: "small strong muted", style: "flex:0 0 auto" }, status(m.status)))),
-        more ? h("button", { type: "button", class: "btn", style: "margin:6px;border-style:dashed", onclick: () => { f.offset += 50; load(true); } }, "Load 50 more") : null);
+        more ? h("button", { type: "button", class: "btn", style: "margin:6px;border-style:dashed", onclick: () => { f.offset += 50; load(true); } }, ic("chevron-down"), "Load 50 more") : null);
     }
     async function drawDetail() {
       let m = rows.find((r) => r.id === sel);
@@ -321,12 +320,12 @@
           Object.assign(m, patch); toast("Saved"); drawList(false);
         } catch (e) { toast("Couldn't save: " + e.message); }
         saveBtn.disabled = false;
-      } }, "Save changes");
+      } }, ic("check"), "Save changes");
       const delBtn = h("button", { type: "button", class: "btn danger", onclick: async () => {
         if (!confirm("Delete memory #" + m.id + "? Claude won't see it again.")) return;
         await api("/api/memories/" + m.id, { method: "DELETE" });
         rows = rows.filter((r) => r.id !== m.id); sel = rows[0] ? rows[0].id : null; toast("Deleted"); drawList(false); drawDetail();
-      } }, "Delete");
+      } }, ic("trash-2"), "Delete");
       const fl = files(m);
       fill(detail, 
         h("div", { class: "between" }, kindChip(m.kind), h("span", { class: "mono small muted" }, "#" + m.id + " · " + m.project)),
@@ -340,7 +339,7 @@
     }
 
     let t;
-    const search = h("label", { class: "search" }, icon(SEARCH, { size: 16, stroke: "#6B7280" }), h("span", { class: "sr-only" }, "Search"),
+    const search = h("label", { class: "search" }, icon("search", { size: 16, stroke: "#6B7280" }), h("span", { class: "sr-only" }, "Search"),
       h("input", { type: "search", placeholder: "Search titles, content, file names…", oninput: (e) => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value.trim(); f.offset = 0; sel = null; load(); }, 250); } }));
     const projSel = h("select", { class: "select", style: "width:auto;height:42px", onchange: (e) => { f.project = e.target.value; f.offset = 0; sel = null; load(); } },
       h("option", { value: "" }, "All projects"), ...projects.map((p) => h("option", { value: p.project, selected: f.project === p.project }, p.project)));
@@ -394,10 +393,10 @@
             ? (bs.length ? h("ul", { style: "margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:#E4E8E5" }, ...bs.map((b) => h("li", {}, b))) : h("p", { style: "white-space:pre-wrap;color:#E4E8E5" }, summary.content))
             : h("p", { style: "color:var(--on-dark-2)" }, "The summary is written when the session ends. If the session is still open, it will appear later."),
           h("div", { style: "display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end" },
-            summary ? h("a", { class: "btn ghost-dark", href: "#/memories/" + summary.id }, "Edit summary") : null,
-            h("button", { type: "button", class: "btn light", onclick: () => copy(promptText, "Copied: paste it into Claude") }, "Copy as prompt"))),
+            summary ? h("a", { class: "btn ghost-dark", href: "#/memories/" + summary.id }, ic("pencil"), "Edit summary") : null,
+            h("button", { type: "button", class: "btn light", onclick: () => copy(promptText, "Copied: paste it into Claude") }, ic("clipboard-copy"), "Copy as prompt"))),
         h("section", { class: "card", style: "display:flex;flex-direction:column;gap:4px" },
-          h("div", { class: "between", style: "margin-bottom:6px;align-items:baseline" }, h("h2", {}, "Every reply in this session"), h("span", { class: "small muted" }, "saved by the Stop hook · 0 tokens")),
+          h("div", { class: "between", style: "margin-bottom:6px;align-items:baseline" }, h("h2", { class: "title-ic" }, ic("message-square-text", 18), "Every reply in this session"), h("span", { class: "small muted" }, "saved by the Stop hook · 0 tokens")),
           ...(logs.length ? logs.map((l) => {
             const result = resultOf(l);
             return h("div", { class: "log" }, h("span", { class: "time" }, clock(l.created_at)),
@@ -426,18 +425,18 @@
     const access = h("section", { class: "card", style: "display:flex;flex-direction:column;gap:4px" });
     function drawAccess(list) {
       fill(access, 
-        h("div", { class: "between", style: "margin-bottom:6px;align-items:baseline" }, h("h2", {}, "Who has access"), h("span", { class: "small muted" }, "Revoking takes effect immediately")),
+        h("div", { class: "between", style: "margin-bottom:6px;align-items:baseline" }, h("h2", { class: "title-ic" }, ic("shield-check", 18), "Who has access"), h("span", { class: "small muted" }, "Revoking takes effect immediately")),
         ...list.map((g) => h("div", { class: "list-row" },
           h("div", {}, h("div", { class: "strong" }, g.client), h("div", { class: "small muted" }, "OAuth · connected " + new Date(g.created_at * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))),
           h("button", { type: "button", class: "btn sm danger", onclick: async () => {
             if (!confirm("Disconnect " + g.client + "? It loses access right away.")) return;
             await api("/api/grants/" + encodeURIComponent(g.id), { method: "DELETE" });
             toast("Disconnected"); drawAccess(await api("/api/grants"));
-          } }, "Revoke"))),
+          } }, ic("unplug", 14), "Revoke"))),
         list.length ? null : h("div", { class: "list-row" }, h("span", { class: "muted" }, "No web or desktop apps connected yet.")),
         h("div", { class: "list-row" },
           h("div", {}, h("div", { class: "strong" }, "Claude Code (plugin + CLI)"), h("div", { class: "small muted" }, "Uses MEMORY_TOKEN directly · to cut it off, change the token")),
-          h("a", { class: "btn sm", href: "#/settings" }, "Change token")));
+          h("a", { class: "btn sm", href: "#/settings" }, ic("key-round", 14), "Change token")));
     }
     drawAccess(grants);
 
@@ -445,19 +444,19 @@
       h("div", {}, h("h1", { class: "page-title" }, "Apps"), h("p", { class: "page-sub" }, "Connect Claude to your memory, and see who has access.")),
       h("div", { class: "row stretch" },
         h("section", { class: "card", style: "flex:1 1 480px;display:flex;flex-direction:column;gap:14px" },
-          h("div", { class: "between" }, h("h2", { style: "font-size:19px;font-weight:800" }, "Claude Code"),
+          h("div", { class: "between" }, h("h2", { class: "title-ic", style: "font-size:19px;font-weight:800" }, ic("terminal", 20), "Claude Code"),
             h("span", { class: "chip " + (last ? "ok" : "") }, last ? "Last save " + ago(last.created_at) : "Not connected yet")),
           h("p", { style: "color:var(--ink-2)" }, "Terminal and desktop. The plugin loads memory at start, logs every reply, and saves a summary at the end."),
           h("div", { class: "stack" }, h("span", { class: "small strong" }, "1 · Add to ~/.claude/settings.json"), codeBlock(envJson)),
           h("div", { class: "stack" }, h("span", { class: "small strong" }, "2 · Run inside Claude Code"), codeBlock(cmds)),
           h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ...["SessionStart · loads memory", "Stop · logs each reply", "SessionEnd · writes summary"].map((x) => h("span", { class: "chip" }, x)))),
         h("section", { class: "card dark", style: "flex:1 1 480px;display:flex;flex-direction:column;gap:14px" },
-          h("h2", { style: "font-size:19px;font-weight:800" }, "Claude web & desktop app"),
+          h("h2", { class: "title-ic", style: "font-size:19px;font-weight:800" }, ic("globe", 20), "Claude web & desktop app"),
           h("p", { style: "color:var(--on-dark-2)" }, "Add your server as a custom connector. You approve it once with your MEMORY_TOKEN; Claude gets its own key, never your token."),
           h("div", { class: "field" }, h("label", { for: "mcp-url" }, "Connector URL"),
             h("div", { style: "display:flex;gap:8px" },
               h("input", { id: "mcp-url", class: "input mono", readonly: true, value: mcpUrl, style: "background:var(--dark-2);border-color:var(--dark-line);color:var(--on-dark);font-size:13px;height:46px" }),
-              h("button", { type: "button", class: "btn lime", style: "height:46px;border-radius:12px", onclick: () => copy(mcpUrl) }, "Copy"))),
+              h("button", { type: "button", class: "btn lime", style: "height:46px;border-radius:12px", onclick: () => copy(mcpUrl) }, ic("copy"), "Copy"))),
           h("ol", { style: "margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;color:#E4E8E5" },
             h("li", {}, "In Claude, open Settings › Connectors › Add custom connector."),
             h("li", {}, "Paste the URL above and click Connect."),
@@ -471,29 +470,29 @@
     render("settings", loading());
     const info = await api("/api/info");
     const kv = (k, v) => h("div", { class: "list-row", style: "padding:12px 0" }, h("span", { class: "muted" }, k), h("span", { style: "font-size:13px;text-align:right;word-break:break-all" }, v));
-    const later = (title, sub) => h("div", { class: "list-row" }, h("div", {}, h("div", { class: "strong" }, title), h("div", { class: "small muted" }, sub)), h("span", { class: "chip warn" }, "Later"));
+    const later = (title, sub) => h("div", { class: "list-row" }, h("div", {}, h("div", { class: "strong" }, title), h("div", { class: "small muted" }, sub)), h("span", { class: "chip warn" }, ic("clock", 12), "Later"));
     render("settings",
       h("h1", { class: "page-title" }, "Settings"),
       h("div", { class: "row" },
         h("div", { class: "col", style: "flex:1 1 520px" },
-          h("section", { class: "card" }, h("h2", { style: "font-size:18px;font-weight:800;margin-bottom:10px" }, "Your server"),
+          h("section", { class: "card" }, h("h2", { class: "title-ic", style: "font-size:18px;font-weight:800;margin-bottom:10px" }, ic("server", 20), "Your server"),
             kv("Address", h("span", { class: "mono" }, location.host)),
             kv("Version", h("span", { class: "mono" }, info.version)),
             kv("Storage", "Cloudflare D1 (memories) · KV (sign-in keys)"),
             kv("Hosting cost", "Your Cloudflare free tier")),
           h("section", { class: "card", style: "display:flex;flex-direction:column;gap:12px" },
-            h("h2", { style: "font-size:18px;font-weight:800" }, "MEMORY_TOKEN"),
+            h("h2", { class: "title-ic", style: "font-size:18px;font-weight:800" }, ic("key-round", 20), "MEMORY_TOKEN"),
             h("p", { style: "color:var(--ink-2)" }, "Your one password: the dashboard, the Claude Code plugin and approving connectors all use it. To change it, run this where you deployed, then update CODE_MEM_TOKEN in Claude Code's settings."),
             codeBlock("npx wrangler secret put MEMORY_TOKEN"),
             h("p", { class: "small muted" }, "Changing it signs out this dashboard and stops the plugin. Connected web and desktop apps keep access until you revoke them in ", h("a", { href: "#/apps" }, "Apps"), "."))),
         h("div", { class: "col", style: "flex:1 1 420px" },
-          h("section", { class: "card" }, h("h2", { style: "font-size:18px;font-weight:800;margin-bottom:10px" }, "Your data"),
+          h("section", { class: "card" }, h("h2", { class: "title-ic", style: "font-size:18px;font-weight:800;margin-bottom:10px" }, ic("database", 20), "Your data"),
             later("Export all memories", "One JSON file, for backup or moving servers"),
             later("Clean up old reply logs", "Delete logs older than 30 days; summaries stay"),
             later("Delete a project's memories", "Pick a project and remove everything saved for it")),
           h("section", { class: "card between" },
             h("div", {}, h("div", { class: "strong" }, "Sign out of this browser"), h("div", { class: "small muted" }, "You'll need MEMORY_TOKEN to come back")),
-            h("form", { method: "post", action: "/logout" }, h("button", { class: "btn dark" }, "Sign out"))))));
+            h("form", { method: "post", action: "/logout" }, h("button", { class: "btn dark" }, ic("log-out"), "Sign out"))))));
   }
 
   // ---------- router ----------

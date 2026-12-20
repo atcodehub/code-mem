@@ -7,6 +7,7 @@ export function dashboardPage(): Response {
     "code-mem",
     `<div id="app"><div class="shell"><p class="muted">Loading…</p></div></div>
 <noscript><div class="shell"><p>The dashboard needs JavaScript.</p></div></noscript>
+<script src="/dash/icons.js?v=${VERSION}" defer></script>
 <script src="/dash/app.js?v=${VERSION}" defer></script>`
   );
 }
