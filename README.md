@@ -88,3 +88,7 @@ npm run dev        # http://localhost:8787/mcp
 - [ ] OAuth login (for Claude web connectors)
 - [ ] Web dashboard: view, search, edit and delete memories, plus usage stats
 - [ ] Later: team mode, plans
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
