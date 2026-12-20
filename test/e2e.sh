@@ -94,3 +94,13 @@ NEWAT=$(echo "$rt" | node -pe 'JSON.parse(require("fs").readFileSync(0)).access_
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/mcp -H "Authorization: Bearer $NEWAT" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d "$init"); chk "connector token works before revoke" "$code" 200
 code=$(curl -s -b $D -H 'X-CodeMem: 1' -o /dev/null -w '%{http_code}' -X DELETE "$B/api/grants/$(node -pe 'encodeURIComponent(process.argv[1])' "$GID")"); chk "revoke" "$code" 204
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/mcp -H "Authorization: Bearer $NEWAT" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d "$init"); chk "connector token rejected after revoke" "$code" 401
+
+# v0.3 dashboard endpoints
+code=$(curl -s -o /dev/null -w '%{http_code}' $B/dash/app.js); chk "dashboard script served" "$code" 200
+info=$(curl -s -H 'Authorization: Bearer test123' $B/api/info); echo "$info" | grep -q '"version"' && ok "info endpoint ($info)" || bad "info" "$info"
+curl -s -o /dev/null -H 'Authorization: Bearer test123' -H 'content-type: application/json' $B/api/memories -d '{"project":"shop","kind":"log","session_id":"sess-a","title":"Asked one","content":"Asked: one"}'
+curl -s -o /dev/null -H 'Authorization: Bearer test123' -H 'content-type: application/json' $B/api/memories -d '{"project":"shop","kind":"summary","session_id":"sess-a","status":"done","title":"Session: did one","content":"- did one"}'
+ss=$(curl -s -H 'Authorization: Bearer test123' $B/api/sessions); echo "$ss" | grep -q '"session_id":"sess-a".*"replies":1.*"title":"Session: did one"' && ok "sessions list with summary title" || bad "sessions" "$ss"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer test123' $B/api/memories/1); chk "get one memory" "$code" 200
+lst=$(curl -s -H 'Authorization: Bearer test123' "$B/api/list?exclude=log"); echo "$lst" | grep -q '"kind":"log"' && bad "exclude=log" "$lst" || ok "list without logs"
+st=$(curl -s -H 'Authorization: Bearer test123' $B/api/stats); echo "$st" | grep -q '"sessions_week":1' && ok "weekly stats" || bad "weekly stats" "$st"

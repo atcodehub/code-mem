@@ -5,7 +5,7 @@
 //   3. to approve an OAuth connection from Claude web / desktop connectors.
 import { AuthorizationError, CimdFetchError, type ConsentDescription } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "./env";
-import { page, esc } from "./html";
+import { page, esc, BULB_SVG } from "./html";
 
 const enc = new TextEncoder();
 const SESSION_COOKIE = "cm_session";
@@ -66,43 +66,81 @@ export async function hasSession(request: Request, env: Env): Promise<boolean> {
 
 // ---------- Login page (dashboard) ----------
 
+const LOGO = (bg: string, stroke: string, size = 36) =>
+  `<span class="logo" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 3.2)}px;background:${bg}">${BULB_SVG(stroke, Math.round(size * 0.52))}</span>`;
+
 export function loginPage(error = ""): Response {
   return page(
     "Sign in · code-mem",
-    `<main class="narrow">
-      <h1>code-mem</h1>
-      <p class="muted">Sign in with your <code>MEMORY_TOKEN</code>.</p>
-      ${error ? `<p class="error">${esc(error)}</p>` : ""}
-      <form method="post" action="/login">
-        <input type="password" name="password" placeholder="MEMORY_TOKEN" autocomplete="current-password" required autofocus>
-        <button type="submit">Sign in</button>
-      </form>
-    </main>`,
+    `<div class="auth-split">
+  <section class="auth-panel">
+    <div class="brand" style="color:var(--on-dark);font-size:19px">${LOGO("var(--lime)", "#111613")}code-mem</div>
+    <div style="display:flex;flex-direction:column;gap:18px;max-width:560px">
+      <h1>Claude's memory, on <span style="color:var(--lime)">your own</span> server.</h1>
+      <p style="font-size:17px;color:var(--on-dark-2)">Every session picks up where the last one stopped, in the terminal, the desktop app or the web.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">
+      <span class="tag">Free on Cloudflare</span><span class="tag">Your data stays in your account</span><span class="tag">Open source · Apache 2.0</span>
+    </div>
+  </section>
+  <section class="auth-form-wrap">
+    <form class="auth-form" method="post" action="/login">
+      <h2 style="font-size:30px;font-weight:800;letter-spacing:-0.025em">Sign in</h2>
+      <p class="muted">This server has one owner. Use the MEMORY_TOKEN you set when you deployed it.</p>
+      ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+      <label class="field" for="password">MEMORY_TOKEN
+        <input class="input" id="password" type="password" name="password" placeholder="Paste your token" autocomplete="current-password" required autofocus></label>
+      <button class="btn dark" type="submit">Sign in</button>
+      <p class="small muted">Lost it? Set a new one with <code>npx wrangler secret put MEMORY_TOKEN</code>.</p>
+    </form>
+  </section>
+</div>`,
     error ? 401 : 200
   );
 }
 
 // ---------- OAuth approval page (/authorize) ----------
 
-function consentHtml(d: ConsentDescription, handle: string, signedIn: boolean, error = ""): string {
+const TICK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F7A3A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><path d="m5 12 5 5L20 7"></path></svg>`;
+const CROSS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8F1D1D" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><path d="M6 6l12 12M18 6 6 18"></path></svg>`;
+
+function messagePage(title: string, text: string, status: number): Response {
+  return page(`${title} · code-mem`, `<div class="auth-center"><div class="consent">
+    ${LOGO("var(--dark)", "#C6F36B", 48)}
+    <h1>${esc(title)}</h1><p class="muted">${esc(text)}</p></div></div>`, status);
+}
+
+function consentHtml(d: ConsentDescription, handle: string, signedIn: boolean): string {
+  const name = esc(d.clientName);
   const origin = d.clientDomain
     ? `Published by <strong>${esc(d.clientDomain)}</strong>.`
-    : `This app registered itself, so its name is not verified.`;
-  return `<main class="narrow">
-    <h1>Connect ${esc(d.clientName)}?</h1>
-    <p>${origin} It will be able to read, save, edit and delete your memories.</p>
-    <p>Access will be sent to <strong>${esc(d.redirectHost)}</strong>.</p>
-    ${d.redirectIsLoopback ? `<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>` : ""}
-    ${error ? `<p class="error">${esc(error)}</p>` : ""}
-    <form method="post" action="/authorize">
-      <input type="hidden" name="handle" value="${esc(handle)}">
-      ${signedIn ? "" : `<input type="password" name="password" placeholder="MEMORY_TOKEN" autocomplete="current-password" autofocus>`}
-      <p class="row">
-        <button name="decision" value="approve">Allow</button>
-        <button name="decision" value="deny" class="secondary">Deny</button>
-      </p>
-    </form>
-  </main>`;
+    : `${name} registered itself, so its name isn't verified.`;
+  return `<div class="auth-center"><form class="consent" method="post" action="/authorize">
+    <div style="display:flex;align-items:center;gap:12px">
+      ${LOGO("var(--dark)", "#C6F36B", 48)}
+      <svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="#9AA19C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 7h24M20 2l6 5-6 5"></path></svg>
+      <span style="width:48px;height:48px;border-radius:14px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px" aria-hidden="true">${esc((d.clientName || "?").slice(0, 1).toUpperCase())}</span>
+    </div>
+    <div>
+      <h1>Connect ${name} to your memory?</h1>
+      <p style="margin-top:8px;color:var(--ink-2)">${origin} Access will be sent to <strong>${esc(d.redirectHost)}</strong>.</p>
+    </div>
+    ${d.redirectIsLoopback ? `<p class="warn-box">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>` : ""}
+    <div class="perm">
+      <span class="small strong">It will be able to</span>
+      <div>${TICK}<span>Read and search all your memories</span></div>
+      <div>${TICK}<span>Save, edit and delete memories</span></div>
+      <div>${CROSS}<span>It never sees your MEMORY_TOKEN</span></div>
+    </div>
+    <input type="hidden" name="handle" value="${esc(handle)}">
+    ${signedIn ? `<p class="small muted">You're signed in to the dashboard, so no token is needed.</p>` : `<label class="field" for="password">Confirm it's you
+      <input class="input" id="password" type="password" name="password" placeholder="MEMORY_TOKEN" autocomplete="current-password" autofocus style="height:52px;border-radius:14px;font-size:15px"></label>`}
+    <div style="display:flex;gap:10px">
+      <button class="btn" name="decision" value="deny" style="flex:1;height:52px;font-size:15px">Deny</button>
+      <button class="btn dark" name="decision" value="approve" style="flex:2;height:52px;font-size:15px">Allow access</button>
+    </div>
+    <p class="small muted" style="text-align:center">You can disconnect it any time from Apps in your dashboard.</p>
+  </form></div>`;
 }
 
 function htmlWith(headers: Headers, html: string, status = 200): Response {
@@ -130,8 +168,7 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
       }
       if (!signedIn && !(await checkPassword(env, String(form.get("password") ?? "")))) {
         // The handle is single-use only once approved/denied, so the same page can be retried.
-        return page("Connect · code-mem", `<main class="narrow"><h1>Wrong password</h1>
-          <p>Go back and try again, or start connecting again from Claude.</p></main>`, 401);
+        return messagePage("Wrong token", "Go back and try again, or start connecting again from Claude.", 401);
       }
       const approved = await oauth.approveConsent(request, handle);
       const client = await oauth.lookupClient(approved.request.clientId);
@@ -150,7 +187,7 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
     if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
     if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
       const msg = error instanceof AuthorizationError ? error.description : "This app could not be verified.";
-      return page("Connect · code-mem", `<main class="narrow"><h1>Can't connect</h1><p>${esc(msg ?? "")}</p></main>`, 400);
+      return messagePage("Can't connect", msg ?? "This request isn't valid.", 400);
     }
     throw error;
   }

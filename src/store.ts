@@ -147,7 +147,7 @@ export async function listProjects(db: D1Database) {
 
 export async function listMemories(
   db: D1Database,
-  f: { project?: string; kind?: string; q?: string; limit?: number; offset?: number }
+  f: { project?: string; kind?: string; exclude?: string; q?: string; limit?: number; offset?: number }
 ): Promise<MemoryRow[]> {
   const limit = Math.min(Math.max(f.limit ?? 50, 1), 200);
   const offset = Math.max(f.offset ?? 0, 0);
@@ -161,6 +161,7 @@ export async function listMemories(
   }
   if (f.project) (where.push("m.project = ?"), vals.push(f.project));
   if (f.kind) (where.push("m.kind = ?"), vals.push(f.kind));
+  if (f.exclude) (where.push("m.kind != ?"), vals.push(f.exclude));
   const sql = `SELECT m.* FROM ${from} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY m.id DESC LIMIT ? OFFSET ?`;
   return (await db.prepare(sql).bind(...vals, limit, offset).all<MemoryRow>()).results;
 }
@@ -169,18 +170,55 @@ export async function stats(db: D1Database) {
   const total = await db
     .prepare(
       `SELECT COUNT(*) AS memories, COUNT(DISTINCT project) AS projects, COUNT(DISTINCT session_id) AS sessions,
-              COALESCE(SUM(LENGTH(title) + LENGTH(content)), 0) AS chars FROM memories`
+              COALESCE(SUM(LENGTH(title) + LENGTH(content)), 0) AS chars,
+              COALESCE(SUM(created_at >= datetime('now', '-7 days')), 0) AS memories_week,
+              COUNT(DISTINCT CASE WHEN created_at >= datetime('now', '-7 days') THEN session_id END) AS sessions_week
+       FROM memories`
     )
-    .first<{ memories: number; projects: number; sessions: number; chars: number }>();
+    .first<{ memories: number; projects: number; sessions: number; chars: number; memories_week: number; sessions_week: number }>();
   const byKind = (
     await db.prepare("SELECT kind, COUNT(*) AS count FROM memories GROUP BY kind ORDER BY count DESC").all<{
       kind: string;
       count: number;
     }>()
   ).results;
-  const t = total ?? { memories: 0, projects: 0, sessions: 0, chars: 0 };
+  const t = total ?? { memories: 0, projects: 0, sessions: 0, chars: 0, memories_week: 0, sessions_week: 0 };
   // ~4 characters per token is a rough rule of thumb for English text
   return { ...t, approx_tokens: Math.round(t.chars / 4), by_kind: byKind };
+}
+
+export type SessionRow = {
+  session_id: string;
+  project: string;
+  started_at: string;
+  ended_at: string;
+  replies: number;
+  summary_id: number | null;
+  title: string | null;
+  status: string | null;
+};
+
+// One row per Claude Code session: newest first, titled by its summary (or its first prompt).
+export async function listSessions(db: D1Database, limit = 50, offset = 0): Promise<SessionRow[]> {
+  const base = (
+    await db
+      .prepare(
+        `SELECT session_id, MIN(project) AS project, MIN(created_at) AS started_at, MAX(created_at) AS ended_at,
+                SUM(kind = 'log') AS replies, MAX(CASE WHEN kind = 'summary' THEN id END) AS summary_id, MIN(id) AS first_id
+         FROM memories WHERE session_id IS NOT NULL AND session_id != 'unknown'
+         GROUP BY session_id ORDER BY ended_at DESC LIMIT ? OFFSET ?`
+      )
+      .bind(Math.min(Math.max(limit, 1), 200), Math.max(offset, 0))
+      .all<Omit<SessionRow, "title" | "status"> & { first_id: number }>()
+  ).results;
+  if (!base.length) return [];
+  const ids = [...new Set(base.flatMap((r) => [r.summary_id, r.first_id]).filter((x): x is number => x != null))];
+  const titles = new Map<number, { title: string; status: string | null }>();
+  for (const m of await getMemories(db, ids)) titles.set(m.id, { title: m.title, status: m.status });
+  return base.map(({ first_id, ...r }) => {
+    const t = titles.get(r.summary_id ?? first_id);
+    return { ...r, title: t?.title ?? null, status: r.summary_id ? (t?.status ?? null) : null };
+  });
 }
 
 export function formatIndex(rows: MemoryRow[]): string {

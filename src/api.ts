@@ -1,6 +1,7 @@
 // REST API. Used by Claude Code hooks (bearer token) and by the dashboard (session cookie).
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "./env";
+import { VERSION } from "./version";
 import {
   KINDS,
   saveMemory,
@@ -10,6 +11,8 @@ import {
   listProjects,
   listMemories,
   stats,
+  listSessions,
+  getMemories,
   type Kind,
 } from "./store";
 
@@ -85,12 +88,19 @@ export async function handleApi(
       await listMemories(db, {
         project: q.get("project") || undefined,
         kind: q.get("kind") || undefined,
+        exclude: q.get("exclude") || undefined,
         q: q.get("q") || undefined,
         limit: Number(q.get("limit")) || 50,
         offset: Number(q.get("offset")) || 0,
       })
     );
   }
+
+  if (path === "/api/sessions" && request.method === "GET") {
+    return json(await listSessions(db, Number(q.get("limit")) || 50, Number(q.get("offset")) || 0));
+  }
+
+  if (path === "/api/info" && request.method === "GET") return json({ version: VERSION });
 
   // Connected apps (OAuth grants), so the owner can cut off a connector
   if (path === "/api/grants" && request.method === "GET") {
@@ -113,6 +123,10 @@ export async function handleApi(
   const m = path.match(/^\/api\/memories\/(\d+)$/);
   if (m) {
     const id = Number(m[1]);
+    if (request.method === "GET") {
+      const [row] = await getMemories(db, [id]);
+      return row ? json(row) : json({ error: "not found" }, 404);
+    }
     if (request.method === "DELETE") {
       return (await deleteMemories(db, [id])) ? new Response(null, { status: 204 }) : json({ error: "not found" }, 404);
     }

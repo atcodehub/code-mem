@@ -1,6 +1,6 @@
 {
   "name": "code-mem",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Universal, cloud-hosted memory for Claude Code (CLI, desktop and web) via a remote MCP server on Cloudflare.",
   "scripts": {

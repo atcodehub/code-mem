@@ -62,7 +62,17 @@ Clients without hooks get instructions from the server when they connect, tellin
 
 ## 4. Dashboard
 
-Open `https://code-mem.<you>.workers.dev` and sign in with your `MEMORY_TOKEN`. From there you can browse memories by project, search them, edit or delete wrong ones, and see how much is stored.
+Open `https://code-mem.<you>.workers.dev` and sign in with your `MEMORY_TOKEN`.
+
+| Screen | What it does |
+|---|---|
+| Overview | Picks up where you left off: the latest session summary with its next step, weekly stats, a timeline, projects and connected apps |
+| Memories | Search and filter by project or kind; click one to edit its title, content, kind or status, or delete it |
+| Sessions | Every Claude Code session, with its summary and every reply logged along the way; "Copy as prompt" to paste context into a new chat |
+| Apps | Copy-paste setup for Claude Code and for Claude web/desktop, and who has access (revoke OAuth apps here) |
+| Settings | Server info, how to change `MEMORY_TOKEN`, sign out |
+
+On a new server with no memories yet, the Overview shows a setup checklist instead.
 
 ## How sign-in works
 
@@ -102,7 +112,8 @@ npm run dev        # http://localhost:8787/mcp
 - [x] Claude Code plugin: SessionStart, Stop and SessionEnd hooks
 - [x] One-click Deploy to Cloudflare
 - [x] OAuth login (for Claude web and desktop connectors)
-- [x] Web dashboard: view, search, edit and delete memories, plus usage stats
+- [x] Web dashboard: overview, memories, sessions, apps, settings, first-run checklist
+- [ ] Export to JSON · clean up old logs · delete a project's memories
 - [ ] Later: team mode, plans
 
 ## License
