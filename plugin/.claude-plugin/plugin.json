@@ -1,0 +1,7 @@
+{
+  "name": "code-mem",
+  "version": "0.2.0",
+  "description": "Universal memory for Claude Code: loads past work at session start, logs every reply, and saves a short summary when a session ends. Backed by your own code-mem server on Cloudflare.",
+  "author": { "name": "atcodehub" },
+  "repository": "https://github.com/atcodehub/code-mem"
+}

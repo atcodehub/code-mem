@@ -1,61 +1,90 @@
 # code-mem
 
-Universal memory for Claude Code. One remote MCP server on Cloudflare (Workers + D1) that every Claude client can reach: the CLI, the desktop app and the web. Claude saves a short summary after each task and reads a compact index at the start of the next session, so it doesn't need to reread a whole old chat.
+Universal memory for Claude Code. Your memory lives on your own Cloudflare account (Workers + D1), so every Claude client can reach the same memory: the CLI, the desktop app and the web.
 
-Self-hosted: each user deploys it to their own Cloudflare account. On the free tier, that costs nothing for one developer.
+Claude doesn't have to reread an old chat. When a session starts, it gets a compact index of past work. During the session, every reply is logged automatically, and when the session ends a short summary is saved.
 
-## Tools
+- **Free and self-hosted.** It runs on your own Cloudflare free tier, and your data stays in your account.
+- **Low on tokens.** Claude reads a short index first and fetches full details only when it needs them. Per-reply logs use no AI at all.
+- **Doesn't depend on Claude remembering to save.** In Claude Code, hooks handle the saving every time.
 
-| Tool | What it does |
-|---|---|
-| `save_memory` | Save a short summary of a task: title, a few lines, files touched, status |
-| `recent_context` | Latest memories for a project, as one line each (call at session start) |
-| `search_memory` | Full-text search, returns ids + titles only |
-| `get_memory` | Full content for chosen ids |
+## 1. Deploy your server (one click)
 
-Search returns a short index first and details only on request, to keep token use low.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/atcodehub/code-mem)
 
-## Deploy
+Cloudflare copies this repo to your GitHub, creates the D1 database, runs the migrations and deploys the Worker. On the setup page you'll be asked for one value:
 
-```bash
-npm install
-npx wrangler login
-npx wrangler d1 create code-mem        # copy the database_id into wrangler.jsonc
-npm run db:init                        # create tables
-npx wrangler secret put MEMORY_TOKEN   # pick a long random token
-npm run deploy
+- `MEMORY_TOKEN`: any long random string. This is your password, so keep it safe and never paste it into a chat.
+
+When it's done, you have a URL like `https://code-mem.<you>.workers.dev`.
+
+## 2. Install the Claude Code plugin
+
+First, tell Claude Code where your server is. Add this to `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CODE_MEM_URL": "https://code-mem.<you>.workers.dev",
+    "CODE_MEM_TOKEN": "<your MEMORY_TOKEN>"
+  }
+}
 ```
 
-Your server is now at `https://code-mem.<your-subdomain>.workers.dev/mcp`.
+Then, inside Claude Code:
 
-## Connect Claude Code (CLI)
-
-```bash
-claude mcp add --transport http code-mem https://code-mem.<your-subdomain>.workers.dev/mcp \
-  --header "Authorization: Bearer <MEMORY_TOKEN>"
+```
+/plugin marketplace add atcodehub/code-mem
+/plugin install code-mem@code-mem
 ```
 
-Then add this to your project's `CLAUDE.md` so Claude uses it on its own:
+Installing the plugin sets up both the MCP connection and the hooks:
+
+| Hook | When | What it does | Tokens |
+|---|---|---|---|
+| SessionStart | session starts | adds the project's recent memory to Claude's context | ~200 |
+| Stop | after every reply | saves what you asked, the start of Claude's answer, and the files changed | 0 |
+| SessionEnd | session ends | in the background, writes a short summary with your own Claude (Haiku) | small |
+
+The project name is taken from the git remote (or the folder name). To override it, set `CODE_MEM_PROJECT`.
+
+## 3. Claude on the web
+
+Claude on the web has no hooks of its own, so code-mem sends instructions when the MCP server connects, telling Claude to load context and save after each meaningful step. This works most of the time, but it isn't guaranteed. To make it more reliable, add this to your repo's `CLAUDE.md`:
 
 ```md
 ## Memory (code-mem)
-- At the start of a session, call `recent_context` with project "<project-name>".
-- Before redoing past work, check `search_memory`.
-- When you finish a task, call `save_memory` with a 2-5 line summary: what changed, which files, what is left.
+- At session start, call `recent_context` for this project unless memory was already provided.
+- After each meaningful step, call `save_memory` with a 2-5 line summary: what changed, which files, what is left.
 ```
+
+Claude web connectors need an OAuth login, and that's on the roadmap below.
+
+## MCP tools
+
+| Tool | What it does |
+|---|---|
+| `recent_context` | Latest memories for a project, one line each |
+| `search_memory` | Full-text search; returns ids and titles |
+| `get_memory` | Full content for the ids you pick |
+| `save_memory` | Saves a short summary of a step |
+| `update_memory` | Corrects a memory |
+| `delete_memory` | Removes wrong or outdated memories |
 
 ## Local development
 
 ```bash
-echo 'MEMORY_TOKEN=test123' > .dev.vars
-npm run db:init:local
+npm install
+cp .dev.vars.example .dev.vars
+npm run db:migrate:local
 npm run dev        # http://localhost:8787/mcp
 ```
 
 ## Roadmap
 
-- [ ] OAuth login (needed for Claude web / claude.ai custom connectors, which don't take a static bearer header)
-- [ ] Claude Code hook that saves a summary automatically at session end
-- [ ] Update / delete tools, project list
-- [ ] Team mode: shared projects with per-user access
-- [ ] One-click "Deploy to Cloudflare" button
+- [x] Remote MCP server on Workers + D1, with full-text search
+- [x] Claude Code plugin: SessionStart, Stop and SessionEnd hooks
+- [x] One-click Deploy to Cloudflare
+- [ ] OAuth login (for Claude web connectors)
+- [ ] Web dashboard: view, search, edit and delete memories, plus usage stats
+- [ ] Later: team mode, plans

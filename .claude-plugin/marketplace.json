@@ -1,0 +1,11 @@
+{
+  "name": "code-mem",
+  "owner": { "name": "atcodehub" },
+  "plugins": [
+    {
+      "name": "code-mem",
+      "source": "./plugin",
+      "description": "Universal memory for Claude Code, backed by your own Cloudflare server."
+    }
+  ]
+}

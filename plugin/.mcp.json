@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "code-mem": {
+      "type": "http",
+      "url": "${CODE_MEM_URL}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CODE_MEM_TOKEN}"
+      }
+    }
+  }
+}

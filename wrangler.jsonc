@@ -12,8 +12,9 @@
     {
       "binding": "DB",
       "database_name": "code-mem",
-      // Replace with the id printed by: npx wrangler d1 create code-mem
-      "database_id": "REPLACE_WITH_YOUR_D1_ID"
+      // Filled in automatically by the Deploy to Cloudflare button
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
     }
   ]
 }

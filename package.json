@@ -5,9 +5,9 @@
   "description": "Universal, cloud-hosted memory for Claude Code (CLI, desktop and web) via a remote MCP server on Cloudflare.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:init": "wrangler d1 execute code-mem --remote --file=./schema.sql",
-    "db:init:local": "wrangler d1 execute code-mem --local --file=./schema.sql",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "deploy": "npm run db:migrate && wrangler deploy",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
