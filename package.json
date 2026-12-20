@@ -1,0 +1,24 @@
+{
+  "name": "code-mem",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal, cloud-hosted memory for Claude Code (CLI, desktop and web) via a remote MCP server on Cloudflare.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute code-mem --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute code-mem --local --file=./schema.sql",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.37.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
