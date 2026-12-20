@@ -1,9 +1,7 @@
 // Stop hook: runs after every Claude reply. Saves a cheap record with no AI call (zero tokens):
 // what the user asked, the start of Claude's answer, and files that changed since the last reply.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { guard, readStdin, api, projectName, gitStatus, readTranscriptTail, userText, oneLine } from "./lib.mjs";
+import { readFileSync } from "node:fs";
+import { guard, readStdin, api, projectName, gitStatus, readTranscriptTail, userText, oneLine, statePath, saveGitSnapshot, plain } from "./lib.mjs";
 
 guard();
 const input = await readStdin();
@@ -17,22 +15,18 @@ for (let i = entries.length - 1; i >= 0 && !prompt; i--) prompt = userText(entri
 if (!prompt) process.exit(0);
 
 // Only files whose git status changed since the previous reply in this session
-const stateDir = join(process.env.CLAUDE_PLUGIN_DATA || tmpdir(), "code-mem");
-const stateFile = join(stateDir, `${sessionId.replace(/[^\w-]/g, "")}.json`);
 let prev = { status: [] };
 try {
-  prev = JSON.parse(readFileSync(stateFile, "utf8"));
+  prev = JSON.parse(readFileSync(statePath(sessionId), "utf8"));
 } catch {}
 const now = gitStatus(cwd);
 const changed = now.filter((l) => !prev.status.includes(l));
 const files = changed.map((l) => l.replace(/^\S+\s+/, "")).slice(0, 50);
-try {
-  mkdirSync(stateDir, { recursive: true });
-  writeFileSync(stateFile, JSON.stringify({ status: now }));
-} catch {}
+saveGitSnapshot(sessionId, now);
 
-const answer = oneLine(input.last_assistant_message, 600);
-const content = [`Asked: ${oneLine(prompt, 800)}`, answer && `Result: ${answer}`, files.length && `Changed: ${files.join(", ")}`]
+const answer = oneLine(plain(input.last_assistant_message), 500);
+// File names are stored in their own field; the text only says how many.
+const content = [`Asked: ${oneLine(prompt, 800)}`, answer && `Result: ${answer}`, files.length && `Changed: ${files.length} file${files.length === 1 ? "" : "s"}`]
   .filter(Boolean)
   .join("\n");
 

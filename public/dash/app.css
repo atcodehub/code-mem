@@ -13,6 +13,9 @@ a { color: #047857; } a:hover { color: #065F46; }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, p { margin: 0; }
 code, .mono { font-family: var(--mono); }
+.clamp-2, .clamp-3, .clamp-4 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.clamp-2 { -webkit-line-clamp: 2; } .clamp-3 { -webkit-line-clamp: 3; } .clamp-4 { -webkit-line-clamp: 4; }
+.linkish { border: 0; background: none; padding: 0; color: #047857; font: 600 12px/1.5 "Plus Jakarta Sans", system-ui, sans-serif; cursor: pointer; text-decoration: underline; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 2px solid #047857; outline-offset: 2px; }
 

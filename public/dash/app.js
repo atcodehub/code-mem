@@ -71,6 +71,23 @@
   }
   const files = (m) => { try { return m.files ? JSON.parse(m.files) : []; } catch { return []; } };
   const bullets = (text) => String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("-")).map((l) => l.replace(/^-\s*/, ""));
+  const stripMd = (t) => String(t || "").replace(/\*\*|__|`/g, "");
+  const resultOf = (log) => stripMd(((log.content || "").split("\n").find((x) => x.startsWith("Result:")) || "").replace(/^Result:\s*/, ""));
+  // Long file lists collapse to the first few, with a toggle for the rest.
+  function fileChips(list, n = 8) {
+    const wrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:6px;align-items:center" });
+    const draw = (all) => fill(wrap, ...(all ? list : list.slice(0, n)).map((x) => h("span", { class: "file" }, x)),
+      list.length > n ? h("button", { type: "button", class: "linkish", onclick: () => draw(!all) }, all ? "Show fewer" : "+" + (list.length - n) + " more") : null);
+    draw(false);
+    return wrap;
+  }
+  function fileLine(list, n = 4) {
+    const wrap = h("div", { class: "mono small muted" });
+    const draw = (all) => fill(wrap, (all ? list : list.slice(0, n)).join(" · "),
+      list.length > n ? [" ", h("button", { type: "button", class: "linkish", onclick: () => draw(!all) }, all ? "show fewer" : "+" + (list.length - n) + " more files")] : null);
+    draw(false);
+    return wrap;
+  }
   const status = (s) => (s || "").replace("_", " ");
   const statusChip = (s) => s ? h("span", { class: "chip " + ({ done: "ok", in_progress: "warn", blocked: "bad" }[s] || "") }, status(s)) : null;
 
@@ -118,13 +135,17 @@
   // ---------- Overview ----------
   async function overview() {
     render("overview", loading());
-    const [st, projects, grants, latestSummary, latestAny] = await Promise.all([
+    const [st, projects, grants, latestSummary, latestLog, latestOther] = await Promise.all([
       api("/api/stats"), api("/api/projects"), api("/api/grants"),
-      api("/api/list?kind=summary&limit=1"), api("/api/list?limit=1"),
+      api("/api/list?kind=summary&limit=1"), api("/api/list?kind=log&limit=1"), api("/api/list?exclude=log&limit=1"),
     ]);
     if (!st.memories) return welcome(grants);
 
-    const top = latestSummary[0] || latestAny[0];
+    // What to show in the hero: a session still running (newer reply log, no summary yet),
+    // else the latest session summary, else the latest saved memory.
+    const sum = latestSummary[0], log = latestLog[0];
+    const live = log && (!sum || (toDate(log.created_at) > toDate(sum.created_at) && sum.session_id !== log.session_id));
+    const top = live ? log : sum || latestOther[0] || log;
     const bs = bullets(top.content);
     const NEXT_RE = /^(next( step)?|left|todo|remaining)\s*:\s*/i;
     const nextIdx = top.status !== "done" ? bs.findIndex((b) => NEXT_RE.test(b)) : -1;
@@ -133,21 +154,30 @@
     const done = nextIdx >= 0 ? bs.filter((_, i) => i !== nextIdx) : (next ? bs.slice(0, -1) : bs);
     const fl = files(top);
 
-    const hero = h("section", { class: "hero card dark" },
-      h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px" },
-        h("span", { class: "chip lime" }, "Pick up where you left off"),
-        h("span", { class: "muted" }, top.project + " · " + ago(top.created_at))),
-      h("h1", {}, top.title.replace(/^Session:\s*/, "")),
+    const heroTop = (label) => h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px" },
+      h("span", { class: "chip lime" }, label), h("span", { class: "muted" }, top.project + " · " + ago(top.created_at)));
+    const openBtn = top.session_id
+      ? h("a", { class: "btn light", href: "#/sessions/" + encodeURIComponent(top.session_id) }, "Open session")
+      : h("a", { class: "btn light", href: "#/memories/" + top.id }, "Open memory");
+    const hero = live
+      ? h("section", { class: "hero card dark" },
+          heroTop("Session in progress"),
+          h("h1", { class: "clamp-3", title: top.title }, stripMd(top.title)),
+          h("div", { style: "display:flex;flex-wrap:wrap;gap:14px" },
+            h("div", { class: "box" }, h("div", { class: "label muted" }, "Latest result"), h("div", { class: "clamp-4", style: "color:#E4E8E5" }, resultOf(top) || "No reply text saved.")),
+            h("div", { class: "box" }, h("div", { class: "label", style: "color:var(--lime)" }, "Summary"), h("div", { style: "color:#E4E8E5" }, "Saved when this session ends. Every reply until then is logged in Sessions."))),
+          h("div", { class: "between" }, h("span", { class: "mono small muted" }, fl.length ? fl.length + (fl.length === 1 ? " file" : " files") + " changed" : ""), openBtn))
+      : h("section", { class: "hero card dark" },
+      heroTop("Pick up where you left off"),
+      h("h1", { class: "clamp-3" }, stripMd(top.title.replace(/^Session:\s*/, ""))),
       bs.length
         ? h("div", { style: "display:flex;flex-wrap:wrap;gap:14px" },
-            h("div", { class: "box" }, h("div", { class: "label muted" }, "Done"), ...done.map((d) => h("div", { style: "color:#E4E8E5" }, d))),
+            h("div", { class: "box" }, h("div", { class: "label muted" }, "Done"), ...done.slice(0, 4).map((d) => h("div", { style: "color:#E4E8E5" }, stripMd(d)))),
             next ? h("div", { class: "box" }, h("div", { class: "label", style: "color:var(--lime)" }, "Next step"), h("div", { style: "color:#E4E8E5" }, cap(next))) : null)
-        : h("p", { style: "color:#E4E8E5;white-space:pre-wrap" }, top.content),
+        : h("p", { class: "clamp-4", style: "color:#E4E8E5;white-space:pre-line" }, stripMd(top.content)),
       h("div", { class: "between" },
         h("span", { class: "mono small muted" }, fl.slice(0, 2).join(" · ") + (fl.length > 2 ? " · +" + (fl.length - 2) + " files" : "")),
-        top.session_id
-          ? h("a", { class: "btn light", href: "#/sessions/" + encodeURIComponent(top.session_id) }, "Open session")
-          : h("a", { class: "btn light", href: "#/memories/" + top.id }, "Open memory")));
+        openBtn));
 
     const stat = (label, n, note, lime) => h("div", { class: "stat" + (lime ? " lime" : "") },
       h("div", { style: "font-size:13px;font-weight:600;color:var(--ink-2)" }, label),
@@ -171,7 +201,7 @@
         kindBadge(m.kind),
         h("div", { style: "flex:1;min-width:0;display:flex;flex-direction:column;gap:3px" },
           h("div", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:baseline" }, h("span", { class: "t" }, m.title), h("span", { class: "small muted" }, m.project + " · " + ago(m.created_at))),
-          h("div", { style: "color:var(--ink-2);white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical" }, m.content),
+          h("div", { style: "color:var(--ink-2);white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical" }, stripMd(m.content)),
           files(m).length ? h("div", { class: "mono small muted" }, files(m).slice(0, 3).join(" · ")) : null)))
         : [h("div", { class: "empty" }, "Nothing here yet.")]));
     }
@@ -271,7 +301,7 @@
         kindBadge(m.kind),
         h("span", { style: "flex:1;min-width:0;display:flex;flex-direction:column;gap:2px" },
           h("span", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:baseline" }, h("span", { class: "strong", style: "font-size:15px" }, m.title), h("span", { class: "small muted" }, m.project + " · " + ago(m.created_at))),
-          h("span", { style: "color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, m.content.split("\n")[0])),
+          h("span", { style: "color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, stripMd(m.content.split("\n")[0]))),
         h("span", { class: "small strong muted", style: "flex:0 0 auto" }, status(m.status)))),
         more ? h("button", { type: "button", class: "btn", style: "margin:6px;border-style:dashed", onclick: () => { f.offset += 50; load(true); } }, "Load 50 more") : null);
     }
@@ -304,7 +334,7 @@
         h("label", { class: "field", for: "m-content" }, "What Claude should remember", content),
         h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px" },
           h("label", { class: "field", for: "m-kind" }, "Kind", kindSel), h("label", { class: "field", for: "m-status" }, "Status", stSel)),
-        fl.length ? h("div", { class: "stack" }, h("span", { class: "small strong" }, "Files"), h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ...fl.map((x) => h("span", { class: "file" }, x)))) : null,
+        fl.length ? h("div", { class: "stack" }, h("span", { class: "small strong" }, "Files (" + fl.length + ")"), fileChips(fl)) : null,
         h("p", { class: "small muted" }, "Saved " + ago(m.created_at) + ". ", m.session_id ? h("a", { href: "#/sessions/" + encodeURIComponent(m.session_id) }, "Open its session") : null),
         h("div", { class: "between", style: "padding-top:10px;border-top:1px solid var(--line-2)" }, delBtn, saveBtn));
     }
@@ -340,7 +370,7 @@
         if (d !== last) { kids.push(h("div", { class: "day" }, d)); last = d; }
         kids.push(h("button", { type: "button", class: "pick", style: "flex-direction:column;gap:4px", "aria-pressed": String(s.session_id === sel), onclick: () => { sel = s.session_id; history.replaceState(null, "", "#/sessions/" + encodeURIComponent(sel)); drawList(); drawDetail(); } },
           h("span", { class: "between small muted", style: "width:100%" }, h("span", {}, s.project + " · " + clock(s.ended_at)), h("span", { class: "mono" }, s.replies + (s.replies === 1 ? " reply" : " replies"))),
-          h("span", { class: "strong", style: "font-size:15px" }, (s.title || "Untitled session").replace(/^Session:\s*/, "")),
+          h("span", { class: "strong clamp-2", style: "font-size:15px" }, stripMd((s.title || "Untitled session").replace(/^Session:\s*/, ""))),
           s.summary_id ? statusChip(s.status) : h("span", { class: "chip" }, "no summary yet")));
       }
       fill(listBox, ...kids);
@@ -351,7 +381,7 @@
       const rows = await api("/api/memories?session_id=" + encodeURIComponent(sel));
       const summary = [...rows].reverse().find((r) => r.kind === "summary");
       const logs = rows.filter((r) => r.kind === "log");
-      const meta = rows[0] ? rows[0].project + " · " + dayLabel(rows[rows.length - 1].created_at) + ", " + clock(rows[rows.length - 1].created_at) + " · " + logs.length + " replies" : "";
+      const meta = rows[0] ? rows[0].project + " · " + dayLabel(rows[rows.length - 1].created_at) + ", " + clock(rows[rows.length - 1].created_at) + " · " + logs.length + (logs.length === 1 ? " reply" : " replies") : "";
       const bs = summary ? bullets(summary.content) : [];
       const promptText = summary
         ? "Context from my last session on " + summary.project + ":\n" + summary.title.replace(/^Session:\s*/, "") + "\n" + summary.content
@@ -369,12 +399,11 @@
         h("section", { class: "card", style: "display:flex;flex-direction:column;gap:4px" },
           h("div", { class: "between", style: "margin-bottom:6px;align-items:baseline" }, h("h2", {}, "Every reply in this session"), h("span", { class: "small muted" }, "saved by the Stop hook · 0 tokens")),
           ...(logs.length ? logs.map((l) => {
-            const lines = l.content.split("\n");
-            const result = (lines.find((x) => x.startsWith("Result:")) || "").replace(/^Result:\s*/, "");
+            const result = resultOf(l);
             return h("div", { class: "log" }, h("span", { class: "time" }, clock(l.created_at)),
               h("div", { style: "flex:1;min-width:0;display:flex;flex-direction:column;gap:3px" },
-                h("span", { class: "strong" }, l.title), result ? h("span", { style: "color:var(--ink-2)" }, result) : null,
-                files(l).length ? h("span", { class: "mono small muted" }, files(l).join(" · ")) : null));
+                h("span", { class: "strong clamp-2", title: l.title }, stripMd(l.title)), result ? h("span", { class: "clamp-3", style: "color:var(--ink-2)" }, result) : null,
+                files(l).length ? fileLine(files(l)) : null));
           }) : [h("div", { class: "empty" }, "No reply logs in this session.")])));
     }
 

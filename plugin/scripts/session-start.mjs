@@ -1,9 +1,12 @@
 // SessionStart hook: print the project's recent memory; Claude Code adds stdout to the session context.
-import { guard, readStdin, api, projectName } from "./lib.mjs";
+import { guard, readStdin, api, projectName, gitStatus, saveGitSnapshot } from "./lib.mjs";
 
 guard();
 const input = await readStdin();
-const project = projectName(input.cwd || process.cwd());
+const cwd = input.cwd || process.cwd();
+const project = projectName(cwd);
+// Files already uncommitted when the session starts aren't this session's work.
+if (input.session_id) saveGitSnapshot(input.session_id, gitStatus(cwd));
 
 try {
   const res = await api(`/api/context?project=${encodeURIComponent(project)}`);

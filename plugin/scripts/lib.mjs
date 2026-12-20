@@ -1,7 +1,9 @@
 // Shared helpers for code-mem hooks. No dependencies: Node 18+ only.
 import { execFileSync } from "node:child_process";
 import { openSync, readSync, fstatSync, closeSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 export const BASE = (process.env.CODE_MEM_URL || "").replace(/\/+$/, "");
 export const TOKEN = process.env.CODE_MEM_TOKEN || "";
@@ -55,7 +57,7 @@ export function projectName(cwd) {
 
 // Uncommitted changes as "M src/a.ts" style lines.
 export function gitStatus(cwd) {
-  const out = git(cwd, ["status", "--porcelain"]);
+  const out = git(cwd, ["status", "--porcelain", "--untracked-files=all"]);
   return out ? out.split("\n").map((l) => l.trim()).filter(Boolean) : [];
 }
 
@@ -107,3 +109,18 @@ export const oneLine = (s, n) => {
   const t = String(s || "").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 };
+
+// Per-session snapshot of `git status`, so each reply records only what changed since the last one.
+export function statePath(sessionId) {
+  return join(process.env.CLAUDE_PLUGIN_DATA || tmpdir(), "code-mem", `${String(sessionId || "unknown").replace(/[^\w-]/g, "")}.json`);
+}
+export function saveGitSnapshot(sessionId, status) {
+  try {
+    const f = statePath(sessionId);
+    mkdirSync(join(f, ".."), { recursive: true });
+    writeFileSync(f, JSON.stringify({ status }));
+  } catch {}
+}
+
+// Plain text from a markdown-ish reply: drop emphasis and code markers.
+export const plain = (s) => String(s || "").replace(/\*\*|__|`/g, "");
