@@ -37,6 +37,13 @@ export function toFtsQuery(input: string): string {
 
 const day = (s: string) => s.slice(0, 10);
 
+// File names belong in the `files` field only. Older plugin versions also wrote them into the
+// text as a "Changed: a, b, c" line, which showed every file twice. Drop that line here.
+export function stripFileLine(content: string, files?: string[] | null): string {
+  if (!files?.length) return content;
+  return content.replace(/\n?Changed:[^\n]*$/, "").trimEnd();
+}
+
 export async function saveMemory(db: D1Database, m: NewMemory): Promise<number> {
   const res = await db
     .prepare(
@@ -46,7 +53,7 @@ export async function saveMemory(db: D1Database, m: NewMemory): Promise<number> 
       m.project,
       m.kind,
       m.title.slice(0, 200),
-      m.content.slice(0, 8000),
+      stripFileLine(m.content, m.files).slice(0, 8000),
       m.files?.length ? JSON.stringify(m.files.slice(0, 100)) : null,
       m.status ?? null,
       m.session_id ?? null

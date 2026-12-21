@@ -25,8 +25,8 @@ const files = changed.map((l) => l.replace(/^\S+\s+/, "")).slice(0, 50);
 saveGitSnapshot(sessionId, now);
 
 const answer = oneLine(plain(input.last_assistant_message), 500);
-// File names are stored in their own field; the text only says how many.
-const content = [`Asked: ${oneLine(prompt, 800)}`, answer && `Result: ${answer}`, files.length && `Changed: ${files.length} file${files.length === 1 ? "" : "s"}`]
+// File names go only in their own `files` field, never in the text.
+const content = [`Asked: ${oneLine(prompt, 800)}`, answer && `Result: ${answer}`]
   .filter(Boolean)
   .join("\n");
 
